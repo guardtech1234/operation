@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Guard Tech | Enterprise Suite</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        :root {
+            --primary: #fbbf24;
+            --accent: #38bdf8;
+            --bg-dark: #020617;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-muted: #94a3b8;
+            --danger: #ef4444;
+            --success: #4ade80;
+        }
+        body {
+            margin: 0; padding: 0; height: 100vh;
+            background: radial-gradient(circle at 50% 0%, #1e293b 0%, #020617 100%);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #f8fafc; overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+        #loginOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #020617;
+            z-index: 2000; display: flex; align-items: center; justify-content: center;
+            transition: opacity 0.3s ease;
+        }
+        .login-container { width: 90%; max-width: 380px; position: relative; }
+        .login-glow {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 250px; height: 250px; background: var(--primary);
+            filter: blur(80px); opacity: 0.15; z-index: -1;
+        }
+        .login-card {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(20px);
+            padding: 40px 30px;
+            border-radius: 24px;
+            border: 1px solid var(--glass-border);
+            text-align: center;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: slideUp 0.5s ease;
+        }
+        .login-card i.main-lock { font-size: 3rem; color: var(--primary); margin-bottom: 20px; text-shadow: 0 0 20px rgba(251, 191, 36, 0.4); }
+        .login-card h2 { margin: 0 0 10px 0; font-size: 1.5rem; letter-spacing: 2px; font-weight: 800; text-transform: uppercase; }
+        .login-card p { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 30px; }
+        .input-group { position: relative; margin-bottom: 15px; }
+        .input-group i { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 0.9rem; }
+        .login-input { width: 100%; padding: 14px; padding-left: 45px; background: rgba(2, 6, 23, 0.5); border: 1px solid var(--glass-border); border-radius: 12px; color: white; font-size: 1rem; transition: all 0.3s ease; box-sizing: border-box; outline: none; }
+        .login-input:focus { border-color: var(--primary); background: rgba(2, 6, 23, 0.8); }
+        .login-btn { width: 100%; padding: 14px; margin-top: 10px; background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%); border: none; border-radius: 12px; font-weight: 800; cursor: pointer; color: #000; text-transform: uppercase; letter-spacing: 1px; transition: transform 0.2s; }
+        .login-btn:hover { transform: scale(1.02); }
+        #loginError { color: var(--danger); font-size: 0.8rem; margin-top: 15px; background: rgba(239, 68, 68, 0.1); padding: 8px; border-radius: 8px; display: none; }
+        .app-bar { padding: 25px 15px 15px; background: rgba(15, 23, 42, 0.4); backdrop-filter: blur(15px); z-index: 100; position: relative; }
+        .logout-btn { position: absolute; right: 20px; top: 25px; width: 40px; height: 40px; border-radius: 12px; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); color: var(--danger); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.2s; }
+        .logout-btn:hover { background: rgba(239, 68, 68, 0.2); }
+        .header-top { display: flex; justify-content: center; margin-bottom: 15px; }
+        .app-bar h1 { font-size: 1.5rem; margin: 0; font-weight: 900; letter-spacing: 4px; text-transform: uppercase; background: linear-gradient(135deg, #ffffff 0%, #fbbf24 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .status-strip { display: flex; justify-content: center; align-items: center; gap: 25px; }
+        .status-item { display: flex; align-items: center; gap: 8px; font-size: 0.7rem; font-weight: 500; color: var(--text-muted); }
+        .status-item i { font-size: 0.85rem; color: var(--primary); }
+        .content-area { flex: 1; position: relative; overflow: hidden; }
+        #mainMenu { padding: 15px; box-sizing: border-box; overflow-y: auto; height: 100%; }
+        .view { display: none; width: 100%; height: 100%; animation: slideUp 0.3s ease-out; }
+        .view.active { display: block; }
+        .nav-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-bottom: 30px; }
+        .nav-card { background: var(--card-bg); border: 1px solid var(--glass-border); border-radius: 15px; height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: all 0.2s ease; backdrop-filter: blur(5px); position: relative; cursor: pointer; }
+        .nav-card:active { transform: scale(0.95); }
+        .nav-card i { font-size: 1.5rem; margin-bottom: 8px; }
+        .nav-card span { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; color: #cbd5e1; text-align: center; padding: 0 4px; }
+        .icon-bg { position: absolute; width: 40px; height: 40px; border-radius: 50%; filter: blur(20px); z-index: -1; opacity: 0.2; }
+        .access-denied-msg {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 60vh;
+            text-align: center;
+            color: var(--danger);
+            gap: 20px;
+        }
+        .access-denied-msg i { font-size: 4rem; opacity: 0.6; }
+        .access-denied-msg p { font-size: 1.2rem; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; background: rgba(239,68,68,0.1); padding: 12px 24px; border-radius: 40px; display: inline-block; backdrop-filter: blur(4px); }
+        #detailView { background: var(--bg-dark); display: none; flex-direction: column; box-sizing: border-box; }
+        #detailView.active { display: flex; }
+        .top-nav { display: flex; align-items: center; gap: 15px; padding: 20px; border-bottom: 1px solid var(--glass-border); background: rgba(15,23,42,0.8); position: sticky; top: 0; z-index: 10; }
+        .back-circle { width: 40px; height: 40px; border-radius: 50%; background: var(--card-bg); border: 1px solid var(--glass-border); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .module-body { flex: 1; padding: 15px; overflow-y: auto; scroll-behavior: auto; }
+        .data-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .add-btn { background: var(--success); color: #000; border: none; padding: 10px 18px; border-radius: 10px; font-weight: 800; font-size: 0.75rem; text-transform: uppercase; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+        .table-container { background: rgba(30, 41, 59, 0.4); border-radius: 15px; border: 1px solid var(--glass-border); overflow-x: auto; margin-bottom: 60px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.8rem; min-width: 800px; }
+        th { background: rgba(255,255,255,0.05); text-align: left; padding: 15px; color: var(--primary); text-transform: uppercase; letter-spacing: 1px; }
+        th.center, td.center { text-align: center; }
+        td { padding: 12px 15px; border-bottom: 1px solid var(--glass-border); color: #e2e8f0; vertical-align: top; }
+        .action-btns { display: flex; gap: 15px; justify-content: center; flex-wrap: wrap; }
+        .edit-btn { color: var(--accent); cursor: pointer; font-size: 1rem; }
+        .del-btn { color: var(--danger); cursor: pointer; font-size: 1rem; }
+        .modal-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.8); z-index: 3000; display: none; align-items: center; justify-content: center; }
+        .modal-content { background: #1e293b; width: 95%; max-width: 750px; border-radius: 20px; border: 1px solid var(--primary); padding: 25px; animation: slideUp 0.3s; max-height: 90vh; overflow-y: auto; }
+        .modal-title { font-weight: 800; color: var(--primary); text-transform: uppercase; margin-bottom: 20px; border-bottom: 1px solid var(--glass-border); padding-bottom: 10px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 5px; text-transform: uppercase; }
+        .form-input { width: 100%; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); padding: 10px; border-radius: 8px; color: white; box-sizing: border-box; }
+        .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+        .save-btn { flex: 1; background: var(--primary); color: #000; border: none; padding: 12px; border-radius: 8px; font-weight: 800; cursor: pointer; }
+        .cancel-btn { flex: 1; background: rgba(255,255,255,0.1); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; }
+        .person-card { background: rgba(255,255,255,0.03); border: 1px solid var(--glass-border); border-radius: 12px; padding: 12px; margin-bottom: 12px; position: relative; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .person-info { flex: 1; font-size: 0.8rem; }
+        .person-info strong { display: block; color: var(--primary); }
+        .person-info small { color: var(--text-muted); font-size: 0.7rem; display: block; }
+        .remove-person-btn { color: var(--danger); cursor: pointer; font-size: 1rem; background: rgba(239,68,68,0.2); border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .remove-person-btn:hover { background: var(--danger); color: white; }
+        .add-person-btn { background: var(--accent); color: #000; border: none; padding: 8px 15px; border-radius: 8px; font-size: 0.7rem; font-weight: 700; cursor: pointer; margin-top: 10px; width: 100%; }
+        .toast-msg { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--success); color: #000; padding: 12px 24px; border-radius: 40px; font-weight: 700; font-size: 0.85rem; z-index: 4000; animation: fadeOut 2s ease forwards; pointer-events: none; }
+        
+        .perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; background: rgba(0,0,0,0.2); padding: 10px; border-radius: 10px; }
+        .perm-item { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: #fff; }
+        .perm-item input { cursor: pointer; }
+        .email-actions { display: flex; gap: 8px; margin-left: 8px; align-items: center; }
+        .email-icon { color: var(--accent); cursor: pointer; font-size: 0.8rem; transition: 0.2s; background: rgba(56,189,248,0.1); padding: 4px 6px; border-radius: 6px; }
+        .email-icon:hover { background: var(--accent); color: #000; }
+        .email-batch-btn { background: rgba(56,189,248,0.2); border: 1px solid var(--accent); color: var(--accent); padding: 5px 12px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; cursor: pointer; margin-left: 8px; transition: 0.2s; }
+        .email-batch-btn:hover { background: var(--accent); color: #000; }
+        
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes fadeOut { 0% { opacity: 1; transform: translateX(-50%) translateY(0); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-20px); visibility: hidden; } }
+    </style>
+</head>
+<body>
+<div id="modalOverlay" class="modal-overlay"><div class="modal-content"><div id="modalTitle" class="modal-title">Add Record</div><form id="genericForm"></form><div class="modal-actions"><button type="button" class="cancel-btn" onclick="closeModal()">Cancel</button><button type="button" class="save-btn" id="modalSaveBtn" onclick="saveRecord()">Save Entry</button></div></div></div>
+<div id="loginOverlay"><div class="login-glow"></div><div class="login-container"><div class="login-card"><i class="fas fa-shield-halved main-lock"></i><h2>Guard Tech</h2><p>Authorized Personnel Only</p><div class="input-group"><i class="fas fa-user-shield"></i><input type="text" id="loginId" class="login-input" placeholder="User ID"></div><div class="input-group"><i class="fas fa-key"></i><input type="password" id="loginPass" class="login-input" placeholder="Secure Password"></div><button class="login-btn" onclick="checkLogin()">System Login</button><div id="loginError"><i class="fas fa-circle-exclamation"></i> Access Denied: Invalid Credentials</div></div></div></div>
+<header class="app-bar"><div class="header-top"><h1>GUARD TECH</h1></div><div class="logout-btn" onclick="logout()" title="Logout"><i class="fas fa-power-off"></i></div><div class="status-strip"><div class="status-item"><i class="fa-regular fa-calendar-check"></i><span id="date-display">Loading...</span></div><div class="status-item"><i class="fa-regular fa-clock"></i><span id="clock">00:00</span></div></div></header>
+<main class="content-area">
+    <div id="mainMenu" class="view active">
+        <div class="nav-grid" id="mainNavGrid">
+            <div class="nav-card" data-mod="Supplier" onclick="attemptOpenModule('Supplier', '#2dd4bf')"><div class="icon-bg" style="background:#2dd4bf"></div><i class="fas fa-truck-ramp-box" style="color:#2dd4bf"></i><span>Supplier</span></div>
+            <div class="nav-card" data-mod="Local Items" onclick="attemptOpenModule('Local Items', '#a78bfa')"><div class="icon-bg" style="background:#a78bfa"></div><i class="fas fa-cubes" style="color:#a78bfa"></i><span>Local Items</span></div>
+            <div class="nav-card" data-mod="Foreign Items" onclick="attemptOpenModule('Foreign Items', '#f472b6')"><div class="icon-bg" style="background:#f472b6"></div><i class="fas fa-globe" style="color:#f472b6"></i><span>Foreign Items</span></div>
+            <div class="nav-card" data-mod="Products" onclick="attemptOpenModule('Products', '#fb923c')"><div class="icon-bg" style="background:#fb923c"></div><i class="fas fa-boxes" style="color:#fb923c"></i><span>Products</span></div>
+            <div class="nav-card" data-mod="Principals" onclick="attemptOpenModule('Principals', '#2dd4bf')"><div class="icon-bg" style="background:#2dd4bf"></div><i class="fas fa-building-user" style="color:#2dd4bf"></i><span>Principals</span></div>
+            <div class="nav-card" data-mod="Running Projects" onclick="attemptOpenModule('Running Projects', '#4ade80')"><div class="icon-bg" style="background:#4ade80"></div><i class="fas fa-person-digging" style="color:#4ade80"></i><span>Running</span></div>
+            <div class="nav-card" data-mod="Upcoming Projects" onclick="attemptOpenModule('Upcoming Projects', '#38bdf8')"><div class="icon-bg" style="background:#38bdf8"></div><i class="fas fa-calendar-plus" style="color:#38bdf8"></i><span>Upcoming</span></div>
+            <div class="nav-card" data-mod="Completed Projects" onclick="attemptOpenModule('Completed Projects', '#94a3b8')"><div class="icon-bg" style="background:#94a3b8"></div><i class="fas fa-check-double" style="color:#94a3b8"></i><span>Completed</span></div>
+            <div class="nav-card" data-mod="Payment" onclick="attemptOpenModule('Payment', '#fbbf24')"><div class="icon-bg" style="background:#fbbf24"></div><i class="fas fa-file-invoice-dollar" style="color:#fbbf24"></i><span>Payment</span></div>
+            <div class="nav-card" data-mod="Tools & Machines" onclick="attemptOpenModule('Tools & Machines', '#10b981')"><div class="icon-bg" style="background:#10b981"></div><i class="fas fa-tools" style="color:#10b981"></i><span>Tools & Machines</span></div>
+            <div class="nav-card" data-mod="Clients" onclick="attemptOpenModule('Clients', '#ec4899')"><div class="icon-bg" style="background:#ec4899"></div><i class="fas fa-users" style="color:#ec4899"></i><span>Clients</span></div>
+            <div class="nav-card" data-mod="Engineers" onclick="attemptOpenModule('Engineers', '#06b6d4')"><div class="icon-bg" style="background:#06b6d4"></div><i class="fas fa-user-graduate" style="color:#06b6d4"></i><span>Engineers</span></div>
+            <div class="nav-card" data-mod="Technicians" onclick="attemptOpenModule('Technicians', '#f97316')"><div class="icon-bg" style="background:#f97316"></div><i class="fas fa-microchip" style="color:#f97316"></i><span>Technicians</span></div>
+            <div class="nav-card" data-mod="Settings" onclick="attemptOpenModule('Settings', '#94a3b8')"><div class="icon-bg" style="background:#94a3b8"></div><i class="fas fa-user-gear" style="color:#94a3b8"></i><span>Settings</span></div>
+        </div>
+    </div>
+    <div id="detailView" class="view">
+        <div class="top-nav"><div class="back-circle" onclick="handleBack()"><i class="fas fa-chevron-left"></i></div><h2 id="detailTitle" style="margin:0; font-size:1.1rem; text-transform: uppercase;">Module</h2></div>
+        <div id="moduleContent" class="module-body"></div>
+    </div>
+</main>
+
+<script>
+    const firebaseConfig = { apiKey: "AIzaSyBV_Ph0Xx1f8C7vNbv-q5mErDhDkxncnkE", authDomain: "faithengineering-7f75b.firebaseapp.com", databaseURL: "https://faithengineering-7f75b-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "faithengineering-7f75b", storageBucket: "faithengineering-7f75b.firebasestorage.app", messagingSenderId: "333974275134", appId: "1:333974275134:web:3eedb2a82ab7aca8f93d6f", measurementId: "G-98RSMZ9H22" };
+    const app = firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+    class FirebaseStorage { constructor() { this.db = database; this.rootPath = 'guardtech'; } getPath(key) { return `${this.rootPath}/${key}`; } async save(key, value) { try { await this.db.ref(this.getPath(key)).set(value); return true; } catch(e) { localStorage.setItem(`gt_${key}`, JSON.stringify(value)); return false; } } async get(key) { try { return (await this.db.ref(this.getPath(key)).once('value')).val(); } catch(e) { const local = localStorage.getItem(`gt_${key}`); return local ? JSON.parse(local) : null; } } async remove(key) { try { await this.db.ref(this.getPath(key)).remove(); return true; } catch(e) { localStorage.removeItem(`gt_${key}`); return false; } } }
+    const Storage = new FirebaseStorage();
+
+    let currentUser = null;
+    const allModules = ['Supplier', 'Local Items', 'Foreign Items', 'Products', 'Principals', 'Running Projects', 'Upcoming Projects', 'Completed Projects', 'Payment', 'Tools & Machines', 'Clients', 'Engineers', 'Technicians', 'Settings'];
+
+    async function initializeDefaultData() {
+        const defaults = { 'suppliers': [], 'local_items': [], 'foreign_items': [], 'products': [], 'principals': [], 'clients': [], 'engineers': [], 'technicians': [], 'running_projects': [], 'upcoming_projects': [], 'completed_projects': [], 'payments': [], 'tools_machines': [], 'users': [] };
+        for (const [k, v] of Object.entries(defaults)) if ((await Storage.get(k)) === null) await Storage.save(k, v);
+    }
+    initializeDefaultData();
+    
+    let currentModule = '', navHistory = [];
+    const formConfigs = { 
+        'Supplier': ['SL', 'Organization', 'Address', 'Contact Person', 'Email', 'Phone', 'Product Type'],
+        'Local Items': ['SL', 'Name', 'Unit', 'Unit Price (৳)'],
+        'Foreign Items': ['SL', 'Name', 'Unit', 'Unit Price ($)'],
+        'Products': ['SL', 'Products Name', 'Description', 'Unit', 'Unit Price', 'Currency'],
+        'Principals': ['SL', 'Principal Name', 'Products', 'Country', 'Shipment', 'Contact Persons'],
+        'Running Projects': ['SL', 'Project Name', 'Address', 'Contact Person', 'Mobile', 'Project Scope', 'WO Value'],
+        'Upcoming Projects': ['SL', 'Project Name', 'Address', 'Contact Person', 'Mobile', 'Project Scope', 'WO Value', 'Expected Starting Date', 'Expected Deadline'],
+        'Completed Projects': ['SL', 'Project Name', 'Address', 'Contact Person', 'Mobile', 'Project Scope', 'WO Value', 'Completion Date'],
+        'Payment': ['SL', 'Project Name', 'Project Scope', 'WO Value', 'Paid Amount', 'Due Amount'],
+        'Tools & Machines': ['SL', 'Item Name', 'Unit', 'Available Quantity'],
+        'User': ['SL', 'User ID', 'Password']
+    };
+
+    function showToast(msg) { const toast = document.createElement('div'); toast.className = 'toast-msg'; toast.innerText = msg; document.body.appendChild(toast); setTimeout(() => toast.remove(), 2000); }
+    function escapeHtml(str) { if(!str) return '-'; return String(str).replace(/[&<>]/g, m => ({'&':'&', '<':'<', '>':'>'}[m])).replace(/\n/g, '<br>'); }
+    
+    function formatContactPersons(persons, principalIndex) { 
+        if(!persons || !persons.length) return '-'; 
+        const emails = persons.map(p => p.email).filter(e => e && e.trim() !== '');
+        const copySingle = (email) => `onclick="copyToClipboard('${email.replace(/'/g, "\\'")}', 'Email copied')"`;
+        const copyAll = `onclick="copyToClipboard('${emails.join('; ')}', 'All emails copied')"`;
+        return `<div>${persons.map(p => `<div style="margin-bottom:6px;"><strong>${escapeHtml(p.name)}</strong>${p.designation ? `<br><span style="font-size:0.7rem;">📌 ${escapeHtml(p.designation)}</span>` : ''}<br><small>📧 ${escapeHtml(p.email)} <i class="fas fa-copy email-icon" ${copySingle(p.email)} style="margin-left:5px;"></i></small><br><small>📞 ${escapeHtml(p.phone)}</small></div>`).join('<hr style="margin:5px 0; opacity:0.1;">')}</div><div class="email-actions"><i class="fas fa-copy email-icon" ${copyAll} title="Copy all emails"></i> <span style="font-size:0.7rem;">Copy All Emails</span></div>`;
+    }
+    
+    function copyToClipboard(text, msg) { navigator.clipboard.writeText(text).then(() => showToast(msg || 'Copied!')).catch(() => alert('Copy failed')); }
+
+    async function checkLogin() { 
+        const id=document.getElementById('loginId').value, pass=document.getElementById('loginPass').value; 
+        const users = await Storage.get('users') || [];
+        let user = null;
+        if(id==='7' && pass==='7') {
+            user = { 'User ID': 'Admin', role: 'both', allowedModules: allModules, isAdmin: true };
+        } else {
+            user = users.find(u => u['User ID'] === id && u['Password'] === pass);
+        }
+        if(user) { 
+            currentUser = user;
+            document.getElementById('loginOverlay').style.display='none'; 
+            localStorage.setItem('gt_session', JSON.stringify(user)); 
+            applyPermissionsAndVisibility();
+        } else { 
+            document.getElementById('loginError').style.display='block'; 
+        } 
+    }
+
+    function applyPermissionsAndVisibility() {
+        const cards = document.querySelectorAll('.nav-card');
+        cards.forEach(card => {
+            const mod = card.dataset.mod;
+            const isAllowed = currentUser.allowedModules && currentUser.allowedModules.includes(mod);
+            card.style.opacity = isAllowed ? '1' : '0.5';
+            card.style.cursor = isAllowed ? 'pointer' : 'not-allowed';
+            card.title = isAllowed ? `Access ${mod}` : `Not Allowed For You`;
+            if(!isAllowed) {
+                card.removeAttribute('onclick');
+                card.style.pointerEvents = 'none';
+            } else {
+                card.style.pointerEvents = 'auto';
+                if(!card.getAttribute('onclick')) card.setAttribute('onclick', `attemptOpenModule('${mod}', '')`);
+            }
+        });
+    }
+
+    function attemptOpenModule(name, color) {
+        if(!currentUser.allowedModules.includes(name)) {
+            showToast(`Access Denied: ${name} is not allowed for your account.`);
+            return;
+        }
+        openModule(name, color, false);
+    }
+
+    function logout() { localStorage.removeItem('gt_session'); location.reload(); }
+    function handleBack() { if(navHistory.length) { const prev=navHistory.pop(); if(prev.type==='home') goHome(true); else openModule(prev.name, prev.color, true); } else goHome(); }
+    function goHome(isBack=false) { if(!isBack) navHistory=[]; currentModule=''; document.getElementById('detailView').classList.remove('active'); document.getElementById('mainMenu').classList.add('active'); }
+
+    async function openModule(name, color, isBack=false) { 
+        if(!currentUser.allowedModules.includes(name)) {
+            const container = document.getElementById('moduleContent');
+            container.innerHTML = `<div class="access-denied-msg"><i class="fas fa-ban"></i><p>⛔ Not Allowed For You</p><span style="font-size:0.8rem; color:var(--text-muted)">You don't have permission to access ${escapeHtml(name)}.</span></div>`;
+            document.getElementById('mainMenu').classList.remove('active');
+            document.getElementById('detailView').classList.add('active');
+            document.getElementById('detailTitle').innerText = name;
+            document.getElementById('detailTitle').style.color = '#ef4444';
+            return;
+        }
+        if(!isBack && currentModule!=='') navHistory.push({type:'home'}); 
+        if(!isBack && currentModule === name) return;
+        currentModule = name; 
+        document.getElementById('mainMenu').classList.remove('active'); 
+        document.getElementById('detailView').classList.add('active'); 
+        document.getElementById('detailTitle').innerText = name; 
+        document.getElementById('detailTitle').style.color = color || '#fbbf24'; 
+        const container = document.getElementById('moduleContent');
+        container.innerHTML = '<div style="text-align:center; padding:40px;"><i class="fas fa-spinner fa-pulse"></i> Loading...</div>';
+        
+        if(name === 'Settings') await renderSettings();
+        else if(name === 'Principals') await renderPrincipalsTable(color);
+        else if(name === 'Clients') await renderClientsTable(color);
+        else if(name === 'Engineers') await renderEngineersTable(color);
+        else if(name === 'Technicians') await renderTechniciansTable(color);
+        else {
+            let key = name.toLowerCase().replace(/ /g, '_');
+            if(name === 'Supplier') key = 'suppliers';
+            if(name === 'Payment') key = 'payments';
+            if(name === 'Running Projects') key = 'running_projects';
+            if(name === 'Upcoming Projects') key = 'upcoming_projects';
+            if(name === 'Completed Projects') key = 'completed_projects';
+            if(name === 'Tools & Machines') key = 'tools_machines';
+            await renderDataTable(name, key, color);
+        }
+    }
+
+    async function renderSettings() {
+        const container = document.getElementById('moduleContent');
+        const users = await Storage.get('users') || [];
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML = `<div class="data-header"><h3 style="margin:0; color:#94a3b8">User Management</h3>${canWrite ? `<button class="add-btn" onclick="openUserModal()"><i class="fas fa-plus"></i> New User</button>` : ''}</div><div class="table-container"><table><thead><tr><th class="center">SL</th><th>User ID</th><th>Permissions</th><th class="center">Actions</th></tr></thead><tbody>${users.map((u,idx)=>`<tr><td class="center">${idx+1}</td><td>${escapeHtml(u['User ID'])}</td><td><small>Access: ${u.role.toUpperCase()}<br>Modules: ${(u.allowedModules||[]).length}</small></td><td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openUserModal(${idx})"></i><i class="fas fa-trash del-btn" onclick="deleteRecord(${idx},'users','Settings')"></i>` : '-'}</div></td></tr>`).join('')}</tbody></table></div>`;
+    }
+
+    async function renderDataTable(title, storageKey, color) { 
+        const container=document.getElementById('moduleContent'); const data=await Storage.get(storageKey)||[]; const fields=formConfigs[title]; 
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML=`<div class="data-header"><h3 style="margin:0; color:${color}">${title}</h3>${canWrite ? `<button class="add-btn" onclick="openAddModal('${title}','${storageKey}','${title}')"><i class="fas fa-plus"></i> Add New</button>` : ''}</div><div class="table-container"><table><thead><tr>${fields.map(f=>`<th class="${f==='SL'?'center':''}">${f}</th>`).join('')}<th class="center">Actions</th> </thead><tbody>${data.map((row,idx)=>`<tr>${fields.map(f=>{ let val=(f==='SL')?(idx+1):(row[f]||'-'); if(f==='WO Value' || f==='Paid Amount' || f==='Due Amount' || f==='Available Quantity') val = (val !== '-' && !isNaN(parseFloat(val))) ? parseFloat(val).toLocaleString() : val; return `<td class="${f==='SL'?'center':''}">${escapeHtml(val)}</td>`; }).join('')}<td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openEditModal(${idx},'${title}','${storageKey}','${title}')"></i><i class="fas fa-trash del-btn" onclick="deleteRecord(${idx},'${storageKey}','${title}')"></i>` : '-'}</div></td>`).join('')}</tbody></table></div>`; 
+    }
+
+    async function renderPrincipalsTable(color) { 
+        const container=document.getElementById('moduleContent'); const data=await Storage.get('principals')||[];
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML=`<div class="data-header"><h3 style="margin:0; color:${color}">Principals</h3>${canWrite ? `<button class="add-btn" onclick="openPrincipalModal()"><i class="fas fa-plus"></i> Add Principal</button>` : ''}</div><div class="table-container"> <table><thead><tr><th class="center">SL</th><th>Principal Name</th><th>Products</th><th>Country</th><th>Shipment</th><th>Contact Persons</th><th class="center">Actions</th></tr></thead><tbody>${data.map((p,idx)=>`<tr><td class="center">${idx+1}</td><td>${escapeHtml(p['Principal Name'])}</td><td>${escapeHtml(p.Products || '-')}</td><td>${escapeHtml(p.Country)}</td><td>${escapeHtml(p.Shipment || '-')}</td><td>${formatContactPersons(p.contactPersons, idx)}</td><td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openPrincipalModal(${idx})"></i><i class="fas fa-trash del-btn" onclick="deletePrincipal(${idx})"></i>` : '-'}</div></td>`).join('')}</tbody></table></div>`;
+    }
+
+    async function renderClientsTable(color) {
+        const container = document.getElementById('moduleContent');
+        const clients = await Storage.get('clients') || [];
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML = `<div class="data-header"><h3 style="margin:0; color:${color}">Clients</h3>${canWrite ? `<button class="add-btn" onclick="openClientModal()"><i class="fas fa-plus"></i> Add Client</button>` : ''}</div><div class="table-container"><table><thead><tr><th class="center">SL</th><th>Client Name</th><th>Address</th><th>Key Persons</th><th class="center">Actions</th></tr></thead><tbody>${clients.map((c, idx) => `<tr><td class="center">${idx+1}</td><td>${escapeHtml(c.clientName)}</td><td>${escapeHtml(c.address)}</td><td>${formatContactPersons(c.keyPersons, null)}</td><td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openClientModal(${idx})"></i><i class="fas fa-trash del-btn" onclick="deleteClient(${idx})"></i>` : '-'}</div></td>`).join('')}</tbody></table></div>`;
+    }
+
+    async function renderEngineersTable(color) {
+        const container = document.getElementById('moduleContent');
+        const engineers = await Storage.get('engineers') || [];
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML = `<div class="data-header"><h3 style="margin:0; color:${color}">Engineers</h3>${canWrite ? `<button class="add-btn" onclick="openEngineerModal()"><i class="fas fa-plus"></i> Add Engineer</button>` : ''}</div><div class="table-container"><table><thead><tr><th class="center">SL</th><th>Name</th><th>Designation</th><th>Mobile</th><th>Email</th><th>Assigned Projects</th><th class="center">Actions</th></tr></thead><tbody>${engineers.map((e, idx) => `<tr><td class="center">${idx+1}</td><td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.designation)}</td><td>${escapeHtml(e.mobile)}</td><td>${escapeHtml(e.email)}</td><td>${escapeHtml(e.assignedProjects)}</td><td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openEngineerModal(${idx})"></i><i class="fas fa-trash del-btn" onclick="deleteEngineer(${idx})"></i>` : '-'}</div></td>`).join('')}</tbody></table></div>`;
+    }
+
+    async function renderTechniciansTable(color) {
+        const container = document.getElementById('moduleContent');
+        const technicians = await Storage.get('technicians') || [];
+        const canWrite = currentUser.role === 'both' || currentUser.isAdmin;
+        container.innerHTML = `<div class="data-header"><h3 style="margin:0; color:${color}">Technicians</h3>${canWrite ? `<button class="add-btn" onclick="openTechnicianModal()"><i class="fas fa-plus"></i> Add Technician</button>` : ''}</div><div class="table-container"><table><thead><tr><th class="center">SL</th><th>Name</th><th>DOJ</th><th>Mobile</th><th>Expertise</th><th class="center">Actions</th></tr></thead><tbody>${technicians.map((t, idx) => `<tr><td class="center">${idx+1}</td><td>${escapeHtml(t.name)}</td><td>${escapeHtml(t.doj)}</td><td>${escapeHtml(t.mobile)}</td><td>${escapeHtml(t.expertise)}</td><td class="center"><div class="action-btns">${canWrite ? `<i class="fas fa-pen edit-btn" onclick="openTechnicianModal(${idx})"></i><i class="fas fa-trash del-btn" onclick="deleteTechnician(${idx})"></i>` : '-'}</div></td>`).join('')}</tbody></table></div>`;
+    }
+
+    let currentEditIndex=-1;
+    function openAddModal(title,storageKey,formType) { currentEditIndex=-1; showModal(title,storageKey,formType); }
+    function openEditModal(index,title,storageKey,formType) { currentEditIndex=index; showModal(title,storageKey,formType); }
+    async function showModal(title,storageKey,formType) { 
+        const data = currentEditIndex > -1 ? (await Storage.get(storageKey))[currentEditIndex] : {};
+        const fields = formConfigs[formType]; const form = document.getElementById('genericForm');
+        document.getElementById('modalTitle').innerText = (currentEditIndex>-1?'Edit ':'Add ') + title;
+        form.innerHTML = fields.filter(f=>f!=='SL').map(f => {
+            let inputType = 'text';
+            if(f === 'Expected Starting Date' || f === 'Expected Deadline' || f === 'Completion Date') inputType = 'date';
+            if(f === 'WO Value' || f === 'Paid Amount' || f === 'Due Amount' || f === 'Available Quantity') inputType = 'number';
+            return `<div class="form-group"><label>${f}</label><input type="${inputType}" step="0.01" class="form-input" name="${f}" value="${escapeHtml(data[f]||'')}"></div>`;
+        }).join('');
+        if(title==='Products') form.innerHTML += `<div class="form-group"><label>Currency</label><select name="Currency" class="form-input"><option value="BDT">BDT (৳)</option><option value="USD">USD ($)</option></select></div>`;
+        form.dataset.storage=storageKey; form.dataset.title=title; form.dataset.type=formType;
+        document.getElementById('modalOverlay').style.display='flex';
+    }
+
+    async function openUserModal(idx = -1) {
+        currentEditIndex = idx;
+        const users = await Storage.get('users') || [];
+        const data = idx > -1 ? users[idx] : { 'User ID': '', 'Password': '', role: 'read', allowedModules: [] };
+        const form = document.getElementById('genericForm');
+        document.getElementById('modalTitle').innerText = (idx > -1 ? 'Edit' : 'Add') + " User";
+        form.innerHTML = `<div class="form-group"><label>User ID</label><input type="text" class="form-input" name="User ID" value="${data['User ID']}"></div><div class="form-group"><label>Password</label><input type="password" class="form-input" name="Password" value="${data['Password']}"></div><div class="form-group"><label>Permission Level</label><select name="role" class="form-input"><option value="read" ${data.role === 'read' ? 'selected' : ''}>Read Only</option><option value="write" ${data.role === 'write' ? 'selected' : ''}>Write Only</option><option value="both" ${data.role === 'both' ? 'selected' : ''}>Read & Write</option></select></div><label style="font-size:0.7rem; color:var(--text-muted); text-transform:uppercase;">Visible Modules</label><div class="perm-grid">${allModules.map(m => `<div class="perm-item"><input type="checkbox" name="modules" value="${m}" ${data.allowedModules && data.allowedModules.includes(m) ? 'checked' : ''}> ${m}</div>`).join('')}</div>`;
+        form.dataset.type = 'user';
+        document.getElementById('modalOverlay').style.display = 'flex';
+    }
+
+    function closeModal() { document.getElementById('modalOverlay').style.display='none'; }
+    
+    async function saveRecord() {
+        const form=document.getElementById('genericForm'); const storageKey=form.dataset.storage;
+        const type=form.dataset.type; 
+        if(type==='principal') return savePrincipal(); 
+        if(type==='client') return saveClient();
+        if(type==='engineer') return saveEngineer();
+        if(type==='technician') return saveTechnician();
+        if(type==='user') {
+            const formData = new FormData(form);
+            const entry = { 'User ID': formData.get('User ID'), 'Password': formData.get('Password'), role: formData.get('role'), allowedModules: [] };
+            form.querySelectorAll('input[name="modules"]:checked').forEach(cb => entry.allowedModules.push(cb.value));
+            const users = await Storage.get('users') || [];
+            if(currentEditIndex > -1) users[currentEditIndex] = entry; else users.push(entry);
+            await Storage.save('users', users); closeModal(); renderSettings(); return;
+        }
+        const entry={}; new FormData(form).forEach((v,k)=>entry[k]=v);
+        const data=await Storage.get(storageKey)||[];
+        if(currentEditIndex>-1) data[currentEditIndex]=entry; else data.push(entry);
+        await Storage.save(storageKey,data); closeModal(); openModule(currentModule, '#fff', true);
+    }
+
+    async function deleteRecord(idx,key,title) { if(confirm('Delete record?')) { const data=await Storage.get(key); data.splice(idx,1); await Storage.save(key,data); if(title==='Settings') renderSettings(); else openModule(currentModule, '#fff', true); } }
+
+    // Principals Logic
+    let currentPrincipalIndex=-1, tempContactPersons = [];
+    function openPrincipalModal(idx=-1) { currentPrincipalIndex=idx; tempContactPersons=[]; if(idx>-1) loadPrin(idx); else renderPrinForm(); document.getElementById('modalOverlay').style.display='flex'; }
+    async function loadPrin(idx) { const p = (await Storage.get('principals'))[idx]; tempContactPersons = p.contactPersons || []; renderPrinForm(p['Principal Name'], p.Country, p.Products, p.Shipment); }
+    function renderPrinForm(n='', c='', prod='', ship='') { 
+        document.getElementById('genericForm').innerHTML=`<div class="form-group"><label>Principal Name</label><input type="text" class="form-input" id="principalName" value="${escapeHtml(n)}"></div><div class="form-group"><label>Products</label><input type="text" class="form-input" id="principalProducts" value="${escapeHtml(prod)}"></div><div class="form-group"><label>Country</label><input type="text" class="form-input" id="principalCountry" value="${escapeHtml(c)}"></div><div class="form-group"><label>Shipment</label><input type="text" class="form-input" id="principalShipment" value="${escapeHtml(ship)}"></div><div id="contactPersonsList">${tempContactPersons.map((p,i)=>`<div class="person-card"><div class="person-info"><strong>${escapeHtml(p.name)}</strong>${p.designation?`<small>📌 ${escapeHtml(p.designation)}</small>`:''}<small>📧 ${escapeHtml(p.email)}</small><small>📞 ${escapeHtml(p.phone)}</small></div><i class="fas fa-trash remove-person-btn" onclick="removeContactPerson(${i})"></i></div>`).join('')}</div><button type="button" class="add-person-btn" onclick="showPersonModal('principal')">+ Add Contact Person</button>`; 
+        document.getElementById('genericForm').dataset.type='principal'; 
+    }
+    function showPersonModal(type) { window.activePersonType = type; document.getElementById('personModalOverlay').style.display='flex'; }
+    function addPersonFromModal() {
+        const name = document.getElementById('personName').value.trim(); if(!name) { alert('Name required'); return; }
+        const person = { name, designation: document.getElementById('personDesignation').value, email: document.getElementById('personEmail').value, phone: document.getElementById('personPhone').value };
+        if(window.activePersonType === 'principal') { tempContactPersons.push(person); renderPrinForm(document.getElementById('principalName').value, document.getElementById('principalCountry').value, document.getElementById('principalProducts').value, document.getElementById('principalShipment').value); }
+        else if(window.activePersonType === 'client') { tempClientKeyPersons.push(person); renderClientForm(document.getElementById('clientName').value, document.getElementById('clientAddress').value); }
+        closePersonModal();
+    }
+    function removeContactPerson(idx) { tempContactPersons.splice(idx,1); renderPrinForm(document.getElementById('principalName').value, document.getElementById('principalCountry').value, document.getElementById('principalProducts').value, document.getElementById('principalShipment').value); }
+    async function savePrincipal() { const name=document.getElementById('principalName').value; if(!name) return; const list=await Storage.get('principals')||[]; const data={'Principal Name':name, Products:document.getElementById('principalProducts').value, Country:document.getElementById('principalCountry').value, Shipment:document.getElementById('principalShipment').value, contactPersons:tempContactPersons}; if(currentPrincipalIndex>-1) list[currentPrincipalIndex]=data; else list.push(data); await Storage.save('principals', list); closeModal(); openModule('Principals','#2dd4bf',true); }
+    async function deletePrincipal(idx) { if(confirm('Delete?')) { const d=await Storage.get('principals'); d.splice(idx,1); await Storage.save('principals',d); openModule('Principals','#2dd4bf',true); } }
+
+    // Clients Logic
+    let currentClientIndex=-1, tempClientKeyPersons = [];
+    function openClientModal(idx=-1) { currentClientIndex=idx; tempClientKeyPersons=[]; if(idx>-1) loadClient(idx); else renderClientForm(); document.getElementById('modalOverlay').style.display='flex'; }
+    async function loadClient(idx) { const c = (await Storage.get('clients'))[idx]; tempClientKeyPersons = c.keyPersons || []; renderClientForm(c.clientName, c.address); }
+    function renderClientForm(n='', a='') { 
+        document.getElementById('genericForm').innerHTML=`<div class="form-group"><label>Client Name</label><input type="text" class="form-input" id="clientName" value="${escapeHtml(n)}"></div><div class="form-group"><label>Address</label><input type="text" class="form-input" id="clientAddress" value="${escapeHtml(a)}"></div><div id="clientPersonsList">${tempClientKeyPersons.map((p,i)=>`<div class="person-card"><div class="person-info"><strong>${escapeHtml(p.name)}</strong>${p.designation?`<small>📌 ${escapeHtml(p.designation)}</small>`:''}<small>📧 ${escapeHtml(p.email)}</small><small>📞 ${escapeHtml(p.phone)}</small></div><i class="fas fa-trash remove-person-btn" onclick="removeClientPerson(${i})"></i></div>`).join('')}</div><button type="button" class="add-person-btn" onclick="showPersonModal('client')">+ Add Key Person</button>`; 
+        document.getElementById('genericForm').dataset.type='client'; 
+    }
+    function removeClientPerson(idx) { tempClientKeyPersons.splice(idx,1); renderClientForm(document.getElementById('clientName').value, document.getElementById('clientAddress').value); }
+    async function saveClient() { const name=document.getElementById('clientName').value; if(!name) return; const list=await Storage.get('clients')||[]; const data={clientName:name, address:document.getElementById('clientAddress').value, keyPersons:tempClientKeyPersons}; if(currentClientIndex>-1) list[currentClientIndex]=data; else list.push(data); await Storage.save('clients', list); closeModal(); openModule('Clients','#ec4899',true); }
+    async function deleteClient(idx) { if(confirm('Delete?')) { const d=await Storage.get('clients'); d.splice(idx,1); await Storage.save('clients',d); openModule('Clients','#ec4899',true); } }
+
+    // Engineers Logic
+    async function openEngineerModal(idx=-1) {
+        currentEditIndex=idx;
+        const engineers = await Storage.get('engineers') || [];
+        const data = idx>-1 ? engineers[idx] : { name:'', designation:'', mobile:'', email:'', assignedProjects:'' };
+        const form = document.getElementById('genericForm');
+        document.getElementById('modalTitle').innerText = (idx>-1?'Edit':'Add') + ' Engineer';
+        form.innerHTML = `<div class="form-group"><label>Name</label><input type="text" class="form-input" id="engName" value="${escapeHtml(data.name)}"></div><div class="form-group"><label>Designation</label><input type="text" class="form-input" id="engDesignation" value="${escapeHtml(data.designation)}"></div><div class="form-group"><label>Mobile</label><input type="tel" class="form-input" id="engMobile" value="${escapeHtml(data.mobile)}"></div><div class="form-group"><label>Email</label><input type="email" class="form-input" id="engEmail" value="${escapeHtml(data.email)}"></div><div class="form-group"><label>Assigned Projects</label><input type="text" class="form-input" id="engProjects" value="${escapeHtml(data.assignedProjects)}"></div>`;
+        form.dataset.type = 'engineer';
+        document.getElementById('modalOverlay').style.display='flex';
+    }
+    async function saveEngineer() {
+        const entry = { name:document.getElementById('engName').value, designation:document.getElementById('engDesignation').value, mobile:document.getElementById('engMobile').value, email:document.getElementById('engEmail').value, assignedProjects:document.getElementById('engProjects').value };
+        const list = await Storage.get('engineers') || [];
+        if(currentEditIndex>-1) list[currentEditIndex]=entry; else list.push(entry);
+        await Storage.save('engineers', list); closeModal(); openModule('Engineers','#06b6d4',true);
+    }
+    async function deleteEngineer(idx) { if(confirm('Delete?')) { const d=await Storage.get('engineers'); d.splice(idx,1); await Storage.save('engineers',d); openModule('Engineers','#06b6d4',true); } }
+
+    // Technicians Logic
+    async function openTechnicianModal(idx=-1) {
+        currentEditIndex=idx;
+        const techs = await Storage.get('technicians') || [];
+        const data = idx>-1 ? techs[idx] : { name:'', doj:'', mobile:'', expertise:'' };
+        const form = document.getElementById('genericForm');
+        document.getElementById('modalTitle').innerText = (idx>-1?'Edit':'Add') + ' Technician';
+        form.innerHTML = `<div class="form-group"><label>Name</label><input type="text" class="form-input" id="techName" value="${escapeHtml(data.name)}"></div><div class="form-group"><label>Date of Joining (DOJ)</label><input type="date" class="form-input" id="techDoj" value="${escapeHtml(data.doj)}"></div><div class="form-group"><label>Mobile</label><input type="tel" class="form-input" id="techMobile" value="${escapeHtml(data.mobile)}"></div><div class="form-group"><label>Expertise</label><input type="text" class="form-input" id="techExpertise" value="${escapeHtml(data.expertise)}"></div>`;
+        form.dataset.type = 'technician';
+        document.getElementById('modalOverlay').style.display='flex';
+    }
+    async function saveTechnician() {
+        const entry = { name:document.getElementById('techName').value, doj:document.getElementById('techDoj').value, mobile:document.getElementById('techMobile').value, expertise:document.getElementById('techExpertise').value };
+        const list = await Storage.get('technicians') || [];
+        if(currentEditIndex>-1) list[currentEditIndex]=entry; else list.push(entry);
+        await Storage.save('technicians', list); closeModal(); openModule('Technicians','#f97316',true);
+    }
+    async function deleteTechnician(idx) { if(confirm('Delete?')) { const d=await Storage.get('technicians'); d.splice(idx,1); await Storage.save('technicians',d); openModule('Technicians','#f97316',true); } }
+
+    const personModalHtml = `<div id="personModalOverlay" class="modal-overlay" style="z-index: 4000;"><div class="modal-content"><div class="modal-title">Add Person</div><div class="form-group"><label>Name *</label><input type="text" id="personName" class="form-input" placeholder="Full name"></div><div class="form-group"><label>Designation</label><input type="text" id="personDesignation" class="form-input" placeholder="e.g., Project Manager"></div><div class="form-group"><label>Email</label><input type="email" id="personEmail" class="form-input" placeholder="email@example.com"></div><div class="form-group"><label>Phone</label><input type="tel" id="personPhone" class="form-input" placeholder="+8801XXXXXXXXX"></div><div class="modal-actions"><button class="cancel-btn" onclick="closePersonModal()">Cancel</button><button class="save-btn" onclick="addPersonFromModal()">Add Person</button></div></div></div>`;
+    document.body.insertAdjacentHTML('beforeend', personModalHtml);
+    function closePersonModal() { document.getElementById('personModalOverlay').style.display='none'; document.getElementById('personName').value=''; document.getElementById('personDesignation').value=''; document.getElementById('personEmail').value=''; document.getElementById('personPhone').value=''; }
+
+    function updateDateTime() { const now=new Date(); document.getElementById('clock').innerText=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:true}).toUpperCase(); document.getElementById('date-display').innerText=now.toDateString(); }
+    const session = localStorage.getItem('gt_session');
+    if(session) {
+        currentUser = JSON.parse(session);
+        document.getElementById('loginOverlay').style.display='none';
+        setTimeout(() => { if(currentUser) applyPermissionsAndVisibility(); }, 100);
+    }
+    updateDateTime(); setInterval(updateDateTime,1000);
+    
+    window.openClientModal = openClientModal; window.saveClient = saveClient; window.deleteClient = deleteClient;
+    window.openEngineerModal = openEngineerModal; window.saveEngineer = saveEngineer; window.deleteEngineer = deleteEngineer;
+    window.openTechnicianModal = openTechnicianModal; window.saveTechnician = saveTechnician; window.deleteTechnician = deleteTechnician;
+    window.openPrincipalModal = openPrincipalModal; window.savePrincipal = savePrincipal; window.deletePrincipal = deletePrincipal;
+    window.addPersonFromModal = addPersonFromModal; window.closePersonModal = closePersonModal; window.showPersonModal = showPersonModal;
+    window.removeContactPerson = removeContactPerson; window.removeClientPerson = removeClientPerson;
+    window.openUserModal = openUserModal; window.deleteRecord = deleteRecord;
+    window.openAddModal = openAddModal; window.openEditModal = openEditModal; window.saveRecord = saveRecord;
+</script>
+</body>
+</html>
